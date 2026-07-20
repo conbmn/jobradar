@@ -190,13 +190,23 @@ Tiered, cheap-to-expensive. Each tier handles only what the previous could not.
    noise reduction.
 3. **Geography filter** — location must be in the user's set
    (e.g. `Amsterdam, Berlin, Zurich, Remote EU`). Many ATS APIs also support
-   server-side location filtering — use it where available to fetch less.
+   server-side location filtering — use it where available to fetch less. The
+   filter is a substring check over the posting's location string, so an adapter
+   MUST surface *every* city a multi-location role is open in, not just the
+   primary — otherwise a role whose primary office is outside the set (e.g. San
+   Francisco) is dropped even when it's also open somewhere accepted (e.g.
+   London). Ashby's `secondaryLocations` are folded into the location string for
+   exactly this reason.
 4. **Scored threshold** — points for title hits, seniority, location; alert/show
    above a configurable cutoff. Gives a tunable knob and lets the discovery list be
    *ranked*, not just filtered.
 5. **Optional LLM tier** — applied ONLY to candidates that survive 1–4 (a tiny set),
-   passing title (+ location, + description if fetched) to a model:
+   passing title (+ company, + location, + description if fetched) to a model:
    "Given this profile, is this a genuine fit? Score 0–1 + one-line reason."
+   The company is passed explicitly so the model can weigh seniority against the
+   employer's calibre (a "Lead"/"Director" role at a frontier lab implies a higher
+   bar than the same title at an early-stage startup — see the profile's seniority
+   guidance).
    Cheap because the input set is small; gives fuzzy intelligence + an explanation.
    MUST be a config toggle; the tool works fully without it.
 

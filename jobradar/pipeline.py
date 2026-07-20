@@ -129,7 +129,8 @@ def _score_posting(p, matcher_config: dict, kw_threshold: float, llm_matcher) ->
         return kw_score, reason
     if kw_score < kw_threshold:
         return 0.0, reason  # not a keyword survivor — not worth an LLM call
-    fit, llm_reason = llm_matcher.score(p.title, p.location, getattr(p, "description", ""))
+    fit, llm_reason = llm_matcher.score(
+        p.title, p.location, getattr(p, "description", ""), getattr(p, "company", ""))
     return fit, f"fit {fit:.2f} — {llm_reason} (kw {kw_score:g})"
 
 

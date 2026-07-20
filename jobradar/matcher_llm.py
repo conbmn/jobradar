@@ -93,9 +93,19 @@ class LLMMatcher:
             "cache_control": {"type": "ephemeral"},
         }]
 
-    def score(self, title: str, location: str, description: str = "") -> tuple[float, str]:
-        """Return (llm_score 0-1, reason) for one posting."""
-        content = f"Title: {title}\nLocation: {location or 'unspecified'}"
+    def score(self, title: str, location: str, description: str = "",
+              company: str = "") -> tuple[float, str]:
+        """Return (llm_score 0-1, reason) for one posting.
+
+        `company` is passed explicitly (not just left to appear in the excerpt) so
+        the model can weigh seniority against the employer's calibre — a "Lead"/
+        "Director" role at a frontier lab implies a higher bar than the same title
+        at an early-stage startup (see the profile's seniority guidance).
+        """
+        content = f"Title: {title}"
+        if company:
+            content += f"\nCompany: {company}"
+        content += f"\nLocation: {location or 'unspecified'}"
         if description:
             content += f"\n\nDescription:\n{description}"
         resp = self.client.messages.parse(
