@@ -30,6 +30,13 @@ CREATE TABLE IF NOT EXISTS runs (
     closed_jobs   INTEGER,
     alerted       INTEGER
 );
+
+-- Small key/value bag for run-level state (e.g. when we last pinged Telegram).
+-- A separate table so existing DBs pick it up via IF NOT EXISTS, no migration.
+CREATE TABLE IF NOT EXISTS meta (
+    key           TEXT PRIMARY KEY,
+    value         TEXT
+);
 """
 
 
@@ -160,3 +167,24 @@ def open_matching_jobs(conn: sqlite3.Connection, threshold: float = 0.0):
         """,
         (threshold,),
     ).fetchall()
+
+
+def get_meta(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row[0] if row else None
+
+
+def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
+    conn.commit()
+
+
+def hours_since(iso_ts: str | None) -> float:
+    """Hours elapsed since an ISO timestamp; infinity when there is none."""
+    if not iso_ts:
+        return float("inf")
+    return (datetime.now(timezone.utc) - datetime.fromisoformat(iso_ts)).total_seconds() / 3600

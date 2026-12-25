@@ -280,7 +280,10 @@ through push notifications.
 On a run with new matches, the alerts are sent as one batch led by a count header
 (`🎯 jobradar — N new matching roles`), cards ranked by score — so the thread opens
 with the count, not an unbounded stream. The zero-match case still sends the
-heartbeat instead. The LLM tier (§4.4) defaults to Haiku for this title-fit
+heartbeat instead — but at most once per `notify.heartbeat_hours` (default 20), tracked
+as `last_ping_at` in a small `meta` table, so a scheduler firing several times a day
+doesn't produce a row of "nothing new" pings. The heartbeat also names any company
+whose board fetch failed that run, so an ATS migration or dead board can't go silent. The LLM tier (§4.4) defaults to Haiku for this title-fit
 classification — cheap enough to run on every keyword survivor.
 
 ### 4.8 Scheduler

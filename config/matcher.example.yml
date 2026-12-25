@@ -22,6 +22,7 @@ notion:
 # Telegram behaviour
 notify:
   heartbeat: true               # on a run with no new alerts, still send a "ran, nothing new" ping
+  heartbeat_hours: 20           # ...but at most once per this many hours (several runs/day otherwise each ping)
 
 # Tier 1: include if any of these appear in the job title (regex, case-insensitive)
 include_terms:

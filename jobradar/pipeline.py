@@ -16,6 +16,10 @@ from jobradar.store import (
     company_has_rows,
     upsert_posting,
     mark_closed,
+    get_meta,
+    set_meta,
+    hours_since,
+    now_iso,
     close_unwatched,
     mark_notified,
     open_matching_jobs,
@@ -502,6 +506,7 @@ def run(
 
     total_new = total_alerted = total_closed = seeded = 0
     fetched = skipped_missing = skipped_no_adapter = 0
+    failed: list[str] = []     # companies whose board fetch errored this run
     pending_alerts: list = []  # (posting, score, reason) — flushed after the scrape so a
     #                            count header can lead, then the cards, ranked by score
 
@@ -532,6 +537,7 @@ def run(
             postings = adapter.fetch(slug, with_content=llm_matcher is not None)
         except Exception as exc:
             print(f"ERROR: {exc}")
+            failed.append(name)  # surfaced in the heartbeat so a dead board isn't silent
             continue
         print(f"{len(postings)} postings")
 
@@ -565,6 +571,8 @@ def run(
         for p, score, reason in pending_alerts:
             if _safe_send(notifier.send, p, score, reason):
                 total_alerted += 1
+        if total_alerted:
+            set_meta(conn, "last_ping_at", now_iso())
 
     open_rows = open_matching_jobs(conn, threshold=show_threshold)
 
@@ -576,10 +584,15 @@ def run(
         n = render_notion(open_rows, roles_db)
         notion_note = f", {n} roles → Notion"
 
-    # Heartbeat: confirm the run happened even when nothing new alerted, so silence
-    # is never ambiguous (DESIGN §4.7). Default on; disable via notify.heartbeat: false.
-    heartbeat = (matcher_config.get("notify") or {}).get("heartbeat", True)
-    if heartbeat and total_alerted == 0:
+    # Heartbeat: confirm the scheduler is alive even when nothing new alerted, so
+    # silence is never ambiguous (DESIGN §4.7) — but at most once per heartbeat_hours,
+    # since several runs a day would otherwise each send a "nothing new" ping.
+    # Default on; disable via notify.heartbeat: false.
+    notify_cfg = matcher_config.get("notify") or {}
+    heartbeat = notify_cfg.get("heartbeat", True)
+    heartbeat_hours = float(notify_cfg.get("heartbeat_hours", 20))
+    heartbeat_due = seeded or hours_since(get_meta(conn, "last_ping_at")) >= heartbeat_hours
+    if heartbeat and total_alerted == 0 and heartbeat_due:
         link = f"\n[Open backlog](https://www.notion.so/{roles_db.replace('-', '')})" if roles_db else ""
         if seeded:
             body = (f"🔍 *jobradar* initialized — seeded {seeded} companies, "
@@ -588,7 +601,10 @@ def run(
         else:
             body = (f"🔍 *jobradar* ran — no new matching roles. "
                     f"{len(open_rows)} open matches in your backlog.")
-        _safe_send(notifier.send_text, body + link)
+        if failed:
+            body += f"\n⚠️ {len(failed)} board(s) failed to fetch: {', '.join(failed)}"
+        if _safe_send(notifier.send_text, body + link):
+            set_meta(conn, "last_ping_at", now_iso())
 
     if llm_matcher is not None:
         print(f"  LLM tier ({llm_matcher.model}): {llm_matcher.calls} calls, "

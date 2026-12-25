@@ -63,3 +63,12 @@ def test_mark_notified_preserved_across_upsert(conn):
     upsert_posting(conn, "Acme", "1", "t", "Berlin", "u", 3.0, "ok")  # steady-state re-scrape
     row = conn.execute("SELECT notified FROM jobs WHERE job_id='1'").fetchone()
     assert row["notified"] == 1  # not reset → no duplicate alert
+
+
+def test_meta_roundtrip_and_hours_since(conn):
+    from jobradar.store import get_meta, set_meta, hours_since, now_iso
+    assert get_meta(conn, "last_ping_at") is None
+    assert hours_since(None) == float("inf")
+    set_meta(conn, "last_ping_at", now_iso())
+    set_meta(conn, "last_ping_at", now_iso())  # upsert, not duplicate
+    assert hours_since(get_meta(conn, "last_ping_at")) < 0.01
